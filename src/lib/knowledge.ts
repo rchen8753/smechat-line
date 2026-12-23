@@ -2,14 +2,35 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { chunkText } from "@/lib/chunk";
 import { embed, toPgVector } from "@/lib/embeddings";
+import { env } from "@/lib/env";
 
 export const MAX_SOURCE_CHARS = 200_000;
+
+// 沒有 OPENAI_API_KEY 時，整份知識庫會直接放進提示詞，因此總字數上限較低。
+export const MAX_CHARS_WITHOUT_EMBEDDINGS = 30_000;
+
+export class KnowledgeTooLargeError extends Error {}
+
+async function assertFitsWithoutEmbeddings(supabase: SupabaseClient, botId: string) {
+  const { data, error } = await supabase.from("knowledge_sources").select("content").eq("bot_id", botId);
+  if (error) throw error;
+  const total = (data ?? []).reduce((sum, s) => sum + s.content.length, 0);
+  if (total > MAX_CHARS_WITHOUT_EMBEDDINGS) {
+    throw new KnowledgeTooLargeError(
+      `知識庫共 ${total.toLocaleString()} 字，超過 ${MAX_CHARS_WITHOUT_EMBEDDINGS.toLocaleString()} 字上限，超出的部分 AI 不會讀到。請刪減內容，或設定 OPENAI_API_KEY 後重新儲存每筆資料。`,
+    );
+  }
+}
 
 // 重建某筆知識來源的切塊與向量。
 export async function reindexSource(
   supabase: SupabaseClient,
   source: { id: string; bot_id: string; title: string; content: string },
 ) {
+  if (!env.hasEmbeddings) {
+    await assertFitsWithoutEmbeddings(supabase, source.bot_id);
+    return 1;
+  }
   const chunks = chunkText(source.content).map((c) => `【${source.title}】\n${c}`);
   const vectors = await embed(chunks);
 

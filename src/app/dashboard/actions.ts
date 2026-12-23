@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { getBot, requireBot, requireUser } from "@/lib/bot";
 import { encrypt } from "@/lib/crypto";
 import { env } from "@/lib/env";
-import { extractFileText, MAX_SOURCE_CHARS, reindexSource } from "@/lib/knowledge";
+import { extractFileText, KnowledgeTooLargeError, MAX_SOURCE_CHARS, reindexSource } from "@/lib/knowledge";
 import * as line from "@/lib/line";
 
 const str = (fd: FormData, key: string) => String(fd.get(key) ?? "").trim();
@@ -61,6 +61,7 @@ async function saveSource(title: string, content: string, kind: "text" | "file",
   try {
     count = await reindexSource(supabase, source!);
   } catch (err) {
+    if (err instanceof KnowledgeTooLargeError) back(path, "error", `已儲存，但${err.message}`);
     console.error("[knowledge] 建立索引失敗", err);
     back(path, "error", "已儲存，但建立向量索引失敗，請稍後再按一次儲存");
   }
