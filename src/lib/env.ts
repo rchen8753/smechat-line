@@ -7,7 +7,10 @@ function required(name: string): string {
 
 export const env = {
   get appUrl() {
-    return (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
+    // 未設定時使用 Vercel 自動提供的正式網址（不含 https://），首次部署不必先知道網址
+    const vercelHost = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+    const url = process.env.NEXT_PUBLIC_APP_URL || (vercelHost ? `https://${vercelHost}` : "http://localhost:3000");
+    return url.replace(/\/$/, "");
   },
   get supabaseUrl() {
     return required("NEXT_PUBLIC_SUPABASE_URL");
@@ -23,6 +26,10 @@ export const env = {
   },
   get anthropicModel() {
     return process.env.ANTHROPIC_MODEL || "claude-opus-5-5";
+  },
+  // 選填：未設定時不使用向量搜尋，改為把整份知識庫交給 AI（見 lib/knowledge.ts）
+  get hasEmbeddings() {
+    return !!process.env.OPENAI_API_KEY;
   },
   get stripeSecretKey() {
     return required("STRIPE_SECRET_KEY");

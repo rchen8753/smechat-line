@@ -3,6 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { embedOne, toPgVector } from "@/lib/embeddings";
 import { env } from "@/lib/env";
+import { MAX_CHARS_WITHOUT_EMBEDDINGS } from "@/lib/knowledge";
 
 let client: Anthropic | null = null;
 const anthropic = () => (client ??= new Anthropic()); // 讀取 ANTHROPIC_API_KEY
@@ -37,10 +38,28 @@ export async function retrieve(admin: SupabaseClient, botId: string, query: stri
   return (data ?? []) as { id: number; content: string; similarity: number }[];
 }
 
+// 未設定 OPENAI_API_KEY：不做搜尋，直接提供整份知識庫（儲存時已提醒超過上限）。
+async function loadAllKnowledge(admin: SupabaseClient, botId: string) {
+  const { data, error } = await admin
+    .from("knowledge_sources")
+    .select("title, content")
+    .eq("bot_id", botId)
+    .order("created_at");
+  if (error) throw error;
+  const docs: { content: string }[] = [];
+  let left = MAX_CHARS_WITHOUT_EMBEDDINGS;
+  for (const s of data ?? []) {
+    if (left <= 0) break;
+    docs.push({ content: `【${s.title}】\n${s.content.slice(0, left)}` });
+    left -= s.content.length;
+  }
+  return docs;
+}
+
 // 產生回覆：檢索知識 → 呼叫 Claude。history 最後一則必須是客人的新訊息。
 export async function generateReply(admin: SupabaseClient, bot: Bot, history: HistoryItem[]): Promise<string> {
   const question = history[history.length - 1].content;
-  const chunks = await retrieve(admin, bot.id, question);
+  const chunks = env.hasEmbeddings ? await retrieve(admin, bot.id, question) : await loadAllKnowledge(admin, bot.id);
 
   const knowledge = chunks.length
     ? chunks.map((c, i) => `<doc index="${i + 1}">\n${c.content}\n</doc>`).join("\n")

@@ -133,6 +133,21 @@ $$;
 revoke execute on function public.consume_message_quota(uuid, integer) from public, anon, authenticated;
 revoke execute on function public.match_chunks(uuid, vector, integer, float) from public, anon, authenticated;
 
+grant execute on function public.consume_message_quota(uuid, integer) to service_role;
+grant execute on function public.match_chunks(uuid, vector, integer, float) to service_role;
+grant execute on function public.current_usage_period() to service_role;
+
+-- ───────────────────────── 資料表權限 ─────────────────────────
+-- Supabase 自 2026-05-30 起，新專案的資料表不再自動開放給 Data API，必須明確授權。
+-- 可存取哪些「列」仍由下方的 RLS 控制；anon（未登入）不給任何權限。
+grant select, insert, update, delete on
+  public.bots, public.knowledge_sources, public.knowledge_chunks to authenticated;
+grant select, update on public.conversations to authenticated;
+grant select on public.messages, public.subscriptions, public.usage_counters to authenticated;
+grant select, insert, update, delete on
+  public.bots, public.subscriptions, public.knowledge_sources, public.knowledge_chunks,
+  public.conversations, public.messages, public.usage_counters to service_role;
+
 -- ───────────────────────── Row Level Security ─────────────────────────
 alter table public.bots              enable row level security;
 alter table public.subscriptions     enable row level security;
@@ -146,6 +161,7 @@ create or replace function public.owns_bot(p_bot_id uuid)
 returns boolean language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.bots where id = p_bot_id and owner_id = auth.uid());
 $$;
+grant execute on function public.owns_bot(uuid) to authenticated, service_role;
 
 -- 店家可完整管理自己的機器人與知識庫
 create policy "own bot" on public.bots

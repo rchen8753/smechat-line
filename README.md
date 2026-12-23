@@ -82,6 +82,8 @@ The AI answer appears under 對話紀錄 (sending to LINE fails because the repl
 3. Enable the **Customer portal** in Stripe settings (used by 管理訂閱).
 
 ### 5. Deploy (Vercel)
+Minimum to launch: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (publishable key), `SUPABASE_SERVICE_ROLE_KEY` (secret key), `ENCRYPTION_KEY`, `ANTHROPIC_API_KEY`. OpenAI, Stripe and Resend are optional.
+
 Import the repo, set all env vars, deploy, then update `NEXT_PUBLIC_APP_URL`, the Supabase redirect URLs, and re-save LINE credentials once so the webhook URL points at production. The webhook route sets `maxDuration = 60` for the background AI reply.
 
 ## Design notes
